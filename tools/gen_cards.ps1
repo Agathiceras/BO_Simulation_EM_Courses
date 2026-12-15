@@ -9,6 +9,32 @@ $sim  = Split-Path -Parent $root                               # ...\Simulador B
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $imgBase = 'https://mp.kodland.org/task_description_materials/'
 
+# Videos hosted on Google Drive (too heavy for GitHub): file name -> Drive file id. A card that uses one of these gets the Drive
+# player (https://drive.google.com/file/d/<id>/preview) and the .mp4 is not copied. List from the user, 2026-12-14, all course folders.
+$driveVideos = @{
+  # 3D
+  '4846c5ac-5e63-4c7c-b0d4-c2e6b40e1bc6.mp4' = '18BthCjqiQ1eVdhI-cGGxowf7NOajeL0c'; 'bfb62f3b-2370-4cd9-92c6-b4774f8133ed.mp4' = '1cp9RnlKkGVujDkWbjQ2xWoJsqCypKFCC'
+  # Code & Game lvl 1
+  '976c5968-68a4-4d40-96d6-eef1080cfc38.mp4' = '1j2d9qRKMes3ex7JhIGG4Mt3k4m-J_7IG'; '81791fec-20a6-421d-bf85-27394c99b1f7.mp4' = '1TvL__aHHIlrd1S1k6laoY1O_ABJy4dpp'
+  # Code & Game lvl 2
+  'cf0f3ba7-96bd-4b43-b8a6-afc27c26afed.mp4' = '1V03hT1Hiaxk2PsYb6uLLHo6J8N9bKWry'; 'f3de5335-b15b-413a-b5c6-e5ac1bf55008.mp4' = '1MwmGtJ8Sd3kdxO6GnslzN8WXffz-GxAm'
+  # Code & Game lvl 3
+  '3883cb23-d527-4386-ba1e-8a13b9555928.mp4' = '1XkEZSsAx2GNINhnvLM8U1tFNuXT3wYOe'; 'd756c550-aa68-4209-b226-c61bc26d6b4b.mp4' = '1O7M1wSpKEHC-us7uN0UoIFo0qjYEqd2v'
+  # DC lvl 1
+  '693efc59-94ab-494b-9b20-27134996f97b.mp4' = '1Z8MOloNHkMNi7m1kMBq5rTNoaV_BEy96'; '3986cbdc-2873-4de2-93d4-842650157cb5.mp4' = '11FNfT4IjnUits7z3JxSNEnLn9JVWi22r'
+  'dfb0b4e0-e665-4116-9528-bd8cdb74c0d0.mp4' = '1HOyNlWWafE-0U2mfiqnqvNIhx7ptgEK7'; 'dfe35fda-a1e1-47e8-9c98-b8c2f34f64c6.mp4' = '1G9-I-wVDVhmduVW0VLcHyj-ToZqCWQrG'
+  # DC lvl 2
+  '0b54fb5c-ce1e-44f3-91f8-77386a2bd4d3.mp4' = '1VSfGLHkGN3hDY5YyfGGNcuGdkGrne6nC'; '90fbd6ab-9fae-4fa6-8d0c-361f22947765.mp4' = '194HGG7qxbGbAfMXKM0n16oxaVMoL9sEX'
+  '676e0947-8214-44d0-aabe-8a5547fda5c7.mp4' = '1Jdd7TH6LDpSuqy29qhew9plbPk5WHMYN'; 'ea8df8b4-aec2-44a5-a3ba-94cefddbc11f.mp4' = '155xtQ2FxfnP52DJYW5Rbn67KY9LCPGOU'
+  'f3c30c97-856c-4e00-a2ff-8b54a18cfc74.mp4' = '1oaK9wlKOJc3U5z2kfgUfRuWVTGw5ujSo'
+  # Minecraft Beginner
+  '6fdc7a52-7c80-4b11-8e49-cce700e81a7f.mp4' = '1Wq2MyTqnmQi6rq3VekHF8odzWcgGpV7L'; '9f9edb00-ae7b-463c-8d50-ab364c26de2d.mp4' = '1V0hJZa6ptmoV_axgwdr25ovENIZQsEBu'
+  '4134c93c-273a-4720-b0aa-ed89e77d2090.mp4' = '16hO1j54c37c0ixgEaWTMmSByccBMM-yj'; '685441b3-0bdc-4509-b891-e9521f87ac3f.mp4' = '1aMlMFqpwASVovSZF855tA32m_HJFWYdK'
+  'b8ad3cfd-ed41-490a-8233-762f93ef2865.mp4' = '1oTReC-pY03qThRdWCcN0uI6gvGhhFgKf'
+  # Minecraft Intermediate
+  '1ed9f86a-3bd0-47c6-b547-7ec0df5fc640.mp4' = '1WOvHmY0sphS_QbFuK23ZalEKOAkAKfys'; '578623dc-ab22-43ba-8d91-d2ad66340fe0.mp4' = '1IkYFHs_68GR8jIakzjyBmRLjh-1g8zy-'
+}
+
 # BO data per card, from the screenshots in each course folder (Assignments tab): first assignment id (ids are consecutive),
 # theory/project flags, max score, date, hw = rows under "Tareas para casa", num = the NÚMERO shown by the BO (when it is not 1..n).
 $cg1 = @{ theory = 1,1,1,1,1,0,1,0; project = @(6); max = 10,10,10,10,10,80,10,10; hw = @(8); date = '25/10/2026' }
@@ -66,7 +92,7 @@ foreach ($C in $courses) {
   foreach ($card in $cards) {
     $n++
     $html = ($card.body -join "`n").Trim()
-    $html = [regex]::Replace($html, [regex]::Escape($imgBase) + '([^"\s]+)', { param($m) $f = $m.Groups[1].Value; $x = [IO.Path]::GetExtension($f); $f = $f.Substring(0, $f.Length - $x.Length) + $x.ToLower(); $used[$f] = 1; if ($have[$f.ToLower()]) { $C.out + $f } else { $m.Value } })
+    $html = [regex]::Replace($html, [regex]::Escape($imgBase) + '([^"\s]+)', { param($m) $f = $m.Groups[1].Value; $x = [IO.Path]::GetExtension($f); $f = $f.Substring(0, $f.Length - $x.Length) + $x.ToLower(); if ($driveVideos[$f]) { return 'https://drive.google.com/file/d/' + $driveVideos[$f] + '/preview' }; $used[$f] = 1; if ($have[$f.ToLower()]) { $C.out + $f } else { $m.Value } })
     $html = $html -replace '<img src="">', ''
     $date = if ($C.dates.Count) { $C.dates[$n - 1] } else { $D.date }
     $t = [ordered]@{ n = $n; id = $C.firstId + $n - 1; title = $card.title; type = 'INTERACTIVE'; format = 'cards'
