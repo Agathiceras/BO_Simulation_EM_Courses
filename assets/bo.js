@@ -176,7 +176,7 @@
     var body = document.getElementById('tabBody');
     var rows = c.modules.map(function (m, i) {
       var open = !!openModules[m.id];
-      var h = '<tr class="mod-row' + (i % 2 ? ' alt' : '') + '"><td style="width:70px">' + m.id + '</td><td style="width:210px">' + esc(m.title) + '</td><td style="width:90px">' + m.n +
+      var h = '<tr class="mod-row' + (i % 2 ? ' alt' : '') + '"><td style="width:70px">' + esc(m.shownId != null ? m.shownId : m.id) + '</td><td style="width:210px">' + esc(m.title) + '</td><td style="width:90px">' + m.n +
         '</td><td></td><td></td><td style="width:150px;text-align:center"><button class="act" data-mod="' + m.id + '">' + (open ? I.dblDown : I.dblRight) + '</button></td></tr>';
       if (open) {
         var inner;
@@ -221,7 +221,7 @@
       /* a.n is the task position in the platform; rows marked hw are listed under homework with their own numbering;
          a.num, when present, is the NÚMERO the BO shows (it can skip values, as in Code & Game lvl 2) */
       function row(a, num) {
-        return '<tr><td>' + (a.num != null ? a.num : num) + '</td><td>' + a.id + '</td><td class="lnk"><a href="' + platformUrl(c.id, ld.id, a.n) + '">' + esc(a.title) + '</a></td><td>' + a.type + '</td><td>' + yn(a.theory) +
+        return '<tr><td>' + (a.num != null ? a.num : num) + '</td><td>' + esc(a.shownId != null ? a.shownId : a.id) + '</td><td class="lnk"><a href="' + platformUrl(c.id, ld.id, a.n) + '">' + esc(a.title) + '</a></td><td>' + a.type + '</td><td>' + yn(a.theory) +
           '</td><td>' + yn(a.project) + '</td><td>' + yn(a.add) + '</td><td>' + yn(a.final) + '</td><td>' + a.max + '</td><td>' + esc(a.date) + '</td></tr>';
       }
       var inList = ld ? ld.inClass.filter(function (a) { return !a.hw; }) : [], hwList = ld ? ld.inClass.filter(function (a) { return a.hw; }) : [];

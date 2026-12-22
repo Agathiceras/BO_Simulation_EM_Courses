@@ -74,6 +74,12 @@
     moveKids(n, box); n.replaceWith(box);
   }
   function videoBlock(n) {
+    var src = n.getAttribute('src') || '';
+    if (/^https:\/\/drive\.google\.com\//.test(src)) {   /* heavy videos live on Google Drive (see tools/gen_cards.ps1): Drive player, needs internet */
+      var box = el('div', 'vb vb--drive'), f = document.createElement('iframe');
+      f.src = src; f.loading = 'lazy'; f.setAttribute('allow', 'autoplay; fullscreen'); f.setAttribute('allowfullscreen', '');
+      box.appendChild(f); n.replaceWith(box); return;
+    }
     var v = el('video', 'vb'); v.controls = true; v.preload = 'metadata'; v.src = n.getAttribute('src'); v.setAttribute('playsinline', '');
     n.replaceWith(v);
   }
@@ -201,8 +207,8 @@
         };
       });
       if (s.sel.length) box.appendChild(checkBtn(function () {
-        /* survey questions (every option marked correct) accept any answer */
-        var survey = opts.every(function (o) { return o.ok; });
+        /* survey questions accept any answer: every option marked correct, or an ungraded poll (graded="false", no option marked) */
+        var survey = opts.every(function (o) { return o.ok; }) || n.getAttribute('graded') === 'false';
         var ok = survey || opts.every(function (o, i) { return o.ok === (s.sel.indexOf(i) >= 0); });
         s.done = ok; if (ok) draw(); else feedback(box, false);
       }));
@@ -350,18 +356,95 @@
     box.appendChild(list); sync(); n.replaceWith(box);
   }
 
+  /* ---------- Digital Creativity tags ---------- */
+  /* page-background: picture behind the whole lesson page (the scroll area), reset on every card */
+  function pageBackground(root) {
+    var host = root.closest('.scroll') || root.parentNode;
+    host.style.backgroundImage = ''; host.style.backgroundSize = ''; host.style.backgroundPosition = ''; host.classList.remove('has-pbg');
+    var n = root.querySelector('page-background'); if (!n) return;
+    var src = (n.getAttribute('src') || '').trim();
+    if (src) {
+      host.style.backgroundImage = 'url("' + src.replace(/"/g, '%22') + '")';
+      host.style.backgroundSize = n.getAttribute('fit') === 'contain' ? 'contain' : 'cover';
+      host.style.backgroundPosition = (n.getAttribute('focus-x') || 50) + '% ' + (n.getAttribute('focus-y') || 50) + '%';
+      host.classList.add('has-pbg');
+    }
+    Array.prototype.slice.call(root.querySelectorAll('page-background')).forEach(function (x) { x.remove(); });
+  }
+  /* free-image / speech-bubble with anchor="image": placed over the picture just before them (x, y, width in %) */
+  function overlays(root) {
+    Array.prototype.slice.call(root.querySelectorAll('free-image, speech-bubble')).forEach(function (n) {
+      var isImg = n.tagName === 'FREE-IMAGE', src = isImg ? (n.getAttribute('src') || '').trim() : '';
+      if (isImg && !src) { n.remove(); return; }   /* empty placeholder in the source */
+      var prev = n.previousElementSibling;
+      while (prev && /^(FREE-IMAGE|SPEECH-BUBBLE)$/.test(prev.tagName)) prev = prev.previousElementSibling;
+      var anchor = prev && prev.tagName === 'IMG' ? prev : (prev && prev.classList.contains('ov-wrap') ? prev : null);
+      var o = isImg ? el('img', 'ov ov-img') : el('div', 'ov ov-bubble ov-bubble--' + (n.getAttribute('tail') || 'bottom-left'));
+      if (isImg) { o.src = src; o.alt = ''; } else moveKids(n, o);
+      o.style.width = (parseFloat(n.getAttribute('width')) || 40) + '%';
+      o.style.zIndex = n.getAttribute('z-index') || 2;
+      if (!anchor) { o.classList.add('ov--inline'); n.replaceWith(o); return; }
+      var wrap = anchor.classList && anchor.classList.contains('ov-wrap') ? anchor : null;
+      if (!wrap) { wrap = el('div', 'ov-wrap'); anchor.replaceWith(wrap); wrap.appendChild(anchor); }
+      o.style.left = (parseFloat(n.getAttribute('x')) || 0) + '%'; o.style.top = (parseFloat(n.getAttribute('y')) || 0) + '%';
+      wrap.appendChild(o); n.remove();
+    });
+  }
+  /* swap: a click on the "before" part shows the "after" part (and back) */
+  function swap(n, st) {
+    var key = 'sw:' + (st._s = (st._s || 0) + 1), s = st[key] = st[key] || { on: false };
+    var box = el('div', 'sw sw--' + (n.getAttribute('effect') || 'pop'));
+    var a = el('div', 'sw__before'), b = el('div', 'sw__after');
+    var nb = n.querySelector('swap-before'), na = n.querySelector('swap-after');
+    if (nb) moveKids(nb, a); if (na) moveKids(na, b);
+    box.appendChild(a); box.appendChild(b);
+    function sync() { a.style.display = s.on ? 'none' : ''; b.style.display = s.on ? '' : 'none'; }
+    box.onclick = function () { s.on = !s.on; sync(); };
+    sync(); n.replaceWith(box);
+  }
+  /* test-image: a test whose answers are pictures with a caption. All options correct = survey, any answer accepted. */
+  function testImage(n, st) {
+    var id = (n.id || 'timg') + ':ti', q = n.querySelector('test-image-question');
+    var multi = q && q.getAttribute('multiple') === 'true';
+    var opts = Array.prototype.map.call(n.querySelectorAll('test-image-item'), function (x) {
+      return { src: x.getAttribute('resource-id') || '', cap: x.getAttribute('caption') || '', ok: x.getAttribute('correct') === 'true' };
+    });
+    var s = st[id] = st[id] || { sel: [], done: false };
+    var box = el('div', 'cx cx-test cx-timg');
+    function draw() {
+      box.innerHTML = '<div class="cx-q">' + (q ? q.innerHTML : '') + '</div><div class="cx-timgs">' + opts.map(function (o, i) {
+        var on = s.sel.indexOf(i) >= 0;
+        return '<button type="button" class="cx-opt cx-timg__o' + (on ? ' on' : '') + (multi ? ' multi' : '') + '" data-o="' + i + '"><img src="' + esc(o.src) + '" alt=""><span class="cx-timg__c"><span class="cx-box">' + (on ? I.check : '') + '</span>' + esc(o.cap) + '</span></button>';
+      }).join('') + '</div>';
+      if (s.done) { box.querySelectorAll('.cx-opt').forEach(function (b) { b.disabled = true; }); feedback(box, true); return; }
+      box.querySelectorAll('.cx-opt').forEach(function (b) {
+        b.onclick = function () { var i = +b.getAttribute('data-o'), p = s.sel.indexOf(i); if (multi) { if (p >= 0) s.sel.splice(p, 1); else s.sel.push(i); } else s.sel = [i]; draw(); };
+      });
+      if (s.sel.length) box.appendChild(checkBtn(function () {
+        var survey = opts.every(function (o) { return o.ok; }) || n.getAttribute('graded') === 'false';
+        var ok = survey || opts.every(function (o, i) { return o.ok === (s.sel.indexOf(i) >= 0); });
+        s.done = ok; if (ok) draw(); else feedback(box, false);
+      }));
+    }
+    draw(); n.replaceWith(box);
+  }
+
   function all(root, sel, fn) { Array.prototype.slice.call(root.querySelectorAll(sel)).forEach(fn); }
 
   window.BO_CARDS = {
     render: function (root, task, lightbox) {
-      var st = mem[task.id] = mem[task.id] || {}; st._k = 0; st._c = 0; st._e = 0; st._h = 0;
-      if (task.missing) { root.innerHTML = '<p class="cd-missing">' + esc(t('notInCopy')) + '</p>'; return; }   /* BO row whose card is not in the source .txt */
+      var st = mem[task.id] = mem[task.id] || {}; st._k = 0; st._c = 0; st._e = 0; st._h = 0; st._s = 0;
+      if (task.missing) { root.innerHTML = '<p class="cd-missing">' + esc(t('notInCopy')) + '</p>'; pageBackground(root); return; }   /* BO row whose card is not in the source .txt */
       root.innerHTML = task.html;
+      pageBackground(root);
       var kids = root.children;
       if (kids.length && kids[0].tagName === 'IMG') kids[0].className = 'cd-banner cd-banner--top';
       if (kids.length > 1 && kids[kids.length - 1].tagName === 'IMG') kids[kids.length - 1].className = 'cd-banner cd-banner--bottom';
       all(root, 'img:not(.cd-banner)', image);
+      overlays(root);
       all(root, 'choice', function (n) { choice(n, st); });
+      all(root, 'swap', function (n) { swap(n, st); });
+      all(root, 'test-image', function (n) { testImage(n, st); });
       all(root, 'card', cardBox);
       all(root, 'gallery', gallery);
       all(root, 'media-container', mediaContainer);
